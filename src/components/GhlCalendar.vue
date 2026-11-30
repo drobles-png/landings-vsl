@@ -10,9 +10,8 @@
  */
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { GHL_BOOKING_CALENDAR, GHL_BOOKING_FRAME_ID, STORAGE_PREFIX } from '@/config/funnel'
-import { sendCapiEvent } from '@/utils/capi'
 import { getStoredFbParams, type FbParams } from '@/utils/fbclid'
-import { fbq, generateEventId, trackStage } from '@/utils/ghl'
+import { generateEventId, trackStage } from '@/utils/ghl'
 
 const props = withDefaults(
   defineProps<{
@@ -82,10 +81,12 @@ function onMessage(event: MessageEvent) {
     try { localStorage.setItem(BOOKED_KEY, String(Date.now())) } catch { /* ignorar */ }
     const c = props.contacto
     const eventId = generateEventId('schedule')
-    const custom = { content_name: 'cita-agendada' }
-    fbq('track', 'Schedule', custom, { eventID: eventId })
-    sendCapiEvent('Schedule', eventId, { email: c.email, phone: c.telefono, firstName: c.nombre, lastName: c.apellido }, custom)
-    trackStage('cita_agendada', c, { tags: ['step-cita-agendada'], titulo: '📅 CITA AGENDADA', eventId })
+    trackStage(
+      'cita_agendada',
+      c,
+      { tags: ['step-cita-agendada'], titulo: '📅 CITA AGENDADA', eventId },
+      { event: 'Schedule', custom: { content_name: 'cita-agendada' } },
+    )
     emit('booked', eventId)
   }
 }

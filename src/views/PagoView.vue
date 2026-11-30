@@ -21,8 +21,7 @@ import {
 } from '@/config/funnel'
 import { PAGO } from '@/content/copy'
 import { useContactStore } from '@/stores/contact'
-import { sendCapiEvent } from '@/utils/capi'
-import { fbq, generateEventId, trackStage } from '@/utils/ghl'
+import { generateEventId, trackStage } from '@/utils/ghl'
 import { loadPayphone, type PayphoneOrder } from '@/utils/payphone'
 
 const c = useContactStore().get()
@@ -95,13 +94,6 @@ onMounted(() => {
 
   const eventId = generateEventId('checkout')
   const custom = { content_name: product, value: PRICE, currency: CURRENCY }
-  fbq('track', 'InitiateCheckout', custom, { eventID: eventId })
-  sendCapiEvent(
-    'InitiateCheckout',
-    eventId,
-    { email: c.email, phone: c.telefono, firstName: c.nombre, lastName: c.apellido },
-    custom,
-  )
   trackStage('pago_iniciado', c, {
     tags: ['step-3-pago-iniciado'],
     titulo: '💳 PAGO INICIADO',
@@ -111,7 +103,7 @@ onMounted(() => {
         PAYMENT_PROVIDER === 'payphone' ? 'Payphone (Cajita de pagos)' : PAYMENT_URL ? 'Enlace de pago' : 'Sin enlace: se cobra por WhatsApp/correo',
     },
     eventId,
-  })
+  }, { event: 'InitiateCheckout', custom })
 })
 </script>
 

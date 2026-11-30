@@ -24,7 +24,12 @@ Font Awesome 6 por CDN · Geist por Google Fonts · función de Vercel `api/capi
 - `src/utils/ghl.ts` — contrato GHL (`buildPayload`, `trackStage`, `postToGhl`, `buildNota`, `fbq`).
 - `src/utils/fbclid.ts` — `captureFbParams()` (en cada vista de entrada: `/` y `/ver-video`) y
   `getStoredFbParams()` (fbc/fbp primero de las cookies del pixel).
-- `src/utils/capi.ts` + `api/capi.ts` — CAPI con el mismo `event_id` que el Pixel; no corre en localhost.
+- `api/lead.ts` — **un solo punto por lead**: recibe `{webhook_url, payload, meta}`, entrega a GHL con 3 intentos
+  y solo si GHL lo recibió manda la CAPI (mismo `event_id`). El navegador dispara el Pixel solo si `/api/lead`
+  responde 200. Cada lead deja una línea JSON en los logs de Vercel (`lead`, `etapa`, `event_id`, `ghl`, `meta`,
+  sin datos personales) para cuadrar Meta vs GHL. Solo acepta webhooks de `*.leadconnectorhq.com`.
+- `api/_meta.ts` — envío a la CAPI compartido (hash, IP, user agent, código de prueba).
+- `src/utils/capi.ts` + `api/capi.ts` — CAPI para eventos sin GHL (hoy solo ViewContent); no corre en localhost.
 - `src/components/CountdownTimer.vue` — temporizador del encabezado: ciclos de `TIMER_CYCLE_HOURS` (12) anclados a la hora
   de Ecuador, se reinicia solo; textos en `LANDING.timer` (`short` = celular).
 - `src/components/GhlCalendar.vue` — iframe de GHL: alto automático, prefill, Schedule + `cita_agendada`.
@@ -33,15 +38,19 @@ Font Awesome 6 por CDN · Geist por Google Fonts · función de Vercel `api/capi
 - `vite.config.ts` — plugin `metaPixel`: lee `META_PIXEL_ID` de la config e inyecta el snippet del
   pixel en `index.html` (vacío = sin pixel; el snippet no carga en localhost). Plugin
   `organizationJsonLd`: JSON-LD de la empresa con CLIENT/SITE_URL/LOGO_URL/LEGAL (sin nombre, nada).
-- `api/capi.ts` — solo los 6 eventos del funnel, solo mismo origen (403 si no), token en el cuerpo.
+- `api/capi.ts` y `api/lead.ts` — solo los 6 eventos del funnel, solo mismo origen (403 si no), token en el cuerpo.
 - Payphone: `api/payphone-order.ts` (fija el monto en `PRICE_CENTS` y entrega token/storeId),
   `api/payphone-confirm.ts` (confirma con Payphone; Purchase solo si statusCode 3 y el monto
   correcto), `src/utils/payphone.ts` (carga la Cajita). Env vars de Vercel: `PAYPHONE_TOKEN`,
   `PAYPHONE_STORE_ID`; sin ellas `/pago` muestra el plan B (WhatsApp/Instagram). `vercel.json`
   manda `Referrer-Policy: origin-when-cross-origin` (lo exige la Cajita).
-- En localhost **no sale nada a GHL** (consola `[GHL stub]`) salvo con `?ghl=1` en la URL.
+- En localhost **no sale nada a GHL** (consola `[GHL stub]`) salvo con `?ghl=1` en la URL. Con `?ghl=1` en local va directo
+  al webhook (no hay `/api` en `pnpm dev`).
 
 ## Envíos
+Los eventos con contacto salen por `/api/lead`: GHL primero y Meta solo si GHL lo recibió (Meta y GHL
+cuentan los mismos leads). Ver `api/lead.ts`.
+
 | Momento | GHL (webhook · etapa) | Meta (Pixel + CAPI, mismo event_id) |
 |---|---|---|
 | Registro | contacto · `registro` (abandono con email/tel: `registro_parcial`) | CompleteRegistration |

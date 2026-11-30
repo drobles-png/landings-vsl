@@ -12,8 +12,7 @@ import { GHL_QUALIFICATION_WEBHOOK, IS_LOCAL, STORAGE_PREFIX } from '@/config/fu
 import { CUALIFICACION } from '@/content/copy'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import { useContactStore } from '@/stores/contact'
-import { sendCapiEvent } from '@/utils/capi'
-import { buildPayload, fbq, generateEventId, postToGhl } from '@/utils/ghl'
+import { buildPayload, generateEventId, postToGhl } from '@/utils/ghl'
 import {
   OBJETIVO,
   QUESTIONS,
@@ -97,7 +96,9 @@ async function handleSubmit() {
   const eventId = generateEventId('cualificacion')
   const labels = Object.fromEntries(QUESTIONS.map((q) => [`${q.key}_label`, labelFor(q.key, a[q.key])]))
 
-  await postToGhl(
+  // GHL primero (servidor, con reintentos); Lead sale solo si califica y GHL lo recibió.
+  // Las respuestas (valores internos, sin datos personales) sirven para segmentar en Meta.
+  postToGhl(
     GHL_QUALIFICATION_WEBHOOK,
     buildPayload('cualificacion', c, {
       tags: ['step-2-cualificacion', califica ? 'califica' : 'no-califica'],
@@ -110,19 +111,8 @@ async function handleSubmit() {
       eventId,
       extra: { ...a, ...labels, objetivo: objetivo.value.trim(), califica, resultado },
     }),
+    califica ? { event: 'Lead', custom: { content_name: 'lead-califica', ...a } } : undefined,
   )
-
-  if (califica) {
-    // Las respuestas (valores internos, sin datos personales) sirven para segmentar en Meta
-    const custom = { content_name: 'lead-califica', ...a }
-    fbq('track', 'Lead', custom, { eventID: eventId })
-    sendCapiEvent(
-      'Lead',
-      eventId,
-      { email: c.email, phone: c.telefono, firstName: c.nombre, lastName: c.apellido },
-      custom,
-    )
-  }
 
   try {
     localStorage.setItem(`${STORAGE_PREFIX}_qualification`, JSON.stringify({ ...a, califica, timestamp: Date.now() }))

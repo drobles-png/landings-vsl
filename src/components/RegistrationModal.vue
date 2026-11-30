@@ -17,8 +17,7 @@ import { ASK_CITY, DEFAULT_COUNTRY, GHL_CONTACT_WEBHOOK, PAYMENT_ENABLED } from 
 import { REGISTRO } from '@/content/copy'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import { useContactStore } from '@/stores/contact'
-import { sendCapiEvent } from '@/utils/capi'
-import { buildPayload, fbq, generateEventId, postToGhl, type ContactoNota } from '@/utils/ghl'
+import { buildPayload, generateEventId, postToGhl, type ContactoNota } from '@/utils/ghl'
 
 const props = withDefaults(defineProps<{ open: boolean; redirect?: boolean }>(), { redirect: true })
 const emit = defineEmits<{ (e: 'close'): void; (e: 'registered'): void }>()
@@ -126,7 +125,9 @@ async function handleSubmit() {
 
   const c = contacto()
   const eventId = generateEventId('registro')
-  await postToGhl(
+  // GHL primero (servidor, con reintentos); CompleteRegistration sale solo si GHL lo recibió.
+  // No se espera: la navegación no depende del tracking y keepalive termina el envío.
+  postToGhl(
     GHL_CONTACT_WEBHOOK,
     buildPayload('registro', c, {
       tags: ['step-1-registro'],
@@ -134,15 +135,7 @@ async function handleSubmit() {
       eventId,
       extra: { codigo_pais: `+${getCountryCallingCode(form.value.country)}` },
     }),
-  )
-
-  const custom = { content_name: 'registro' }
-  fbq('track', 'CompleteRegistration', custom, { eventID: eventId })
-  sendCapiEvent(
-    'CompleteRegistration',
-    eventId,
-    { email: c.email, phone: c.telefono, firstName: c.nombre, lastName: c.apellido },
-    custom,
+    { event: 'CompleteRegistration', custom: { content_name: 'registro' } },
   )
 
   contactStore.save({

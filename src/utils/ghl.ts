@@ -10,29 +10,56 @@ export function generateEventId(prefix = 'evt'): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2)}`
 }
 
+const IS_LOCALHOST = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
 // En localhost no sale nada al CRM del cliente (solo se ve en consola como [GHL stub]),
 // salvo que la página se abra con ?ghl=1 para probar los workflows a propósito.
-const LOCAL_STUB =
-  /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) &&
-  !new URLSearchParams(window.location.search).has('ghl')
+const LOCAL_STUB = IS_LOCALHOST && !new URLSearchParams(window.location.search).has('ghl')
 
-/** Vacío = no se envía nada. Nunca lanza: el tracking jamás bloquea la UX. */
-export async function postToGhl(url: string, body: Record<string, unknown>): Promise<void> {
-  if (!url) return
+/** Evento de Meta que acompaña a un envío: sale solo si GHL recibió el lead. */
+export interface MetaEvent {
+  event: string
+  custom: Record<string, unknown>
+}
+
+/**
+ * Manda el lead por /api/lead: el servidor lo entrega a GHL (con reintentos) y recién entonces
+ * manda la CAPI a Meta. El Pixel del navegador se dispara después, solo si GHL lo recibió, con el
+ * mismo event_id. Así Meta y GHL cuentan los mismos leads. Devuelve true si GHL lo recibió.
+ * Nunca lanza: el tracking jamás bloquea la UX (no hace falta esperarla para navegar).
+ */
+export async function postToGhl(url: string, body: Record<string, unknown>, meta?: MetaEvent): Promise<boolean> {
+  if (!url && !meta) return true
+  const firePixel = () => meta && fbq('track', meta.event, meta.custom, { eventID: body.event_id })
+
   if (LOCAL_STUB) {
-    console.info('[GHL stub]', body.etapa, body)
-    return
+    console.info('[GHL stub]', body.etapa, body, meta?.event ?? '')
+    firePixel()
+    return true
   }
+  if (IS_LOCALHOST) {
+    // Local con ?ghl=1 (sin servidor de Vercel): directo al webhook para probar los workflows.
+    if (url) {
+      await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {})
+    }
+    firePixel()
+    return true
+  }
+
+  let ok = false
   try {
-    await fetch(url, {
+    const res = await fetch('/api/lead', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      keepalive: true, // sobrevive a la navegación inmediata (router.push / cierre de pestaña)
+      body: JSON.stringify({ webhook_url: url, payload: body, meta }),
+      keepalive: true, // si cierran la pestaña, el servidor igual entrega el lead y la CAPI
     })
+    ok = res.ok
+    if (!ok) console.warn('[lead] GHL no recibió el envío', body.etapa, body.event_id, res.status)
   } catch {
-    /* silencioso */
+    console.warn('[lead] sin conexión con /api/lead', body.etapa, body.event_id)
   }
+  if (ok) firePixel()
+  return ok
 }
 
 export interface ContactoNota {
@@ -106,13 +133,14 @@ export function buildPayload(
   }
 }
 
-/** Avance de etapa del mismo contacto por el webhook de contacto. */
+/** Avance de etapa del mismo contacto por el webhook de contacto (+ su evento de Meta, si tiene). */
 export function trackStage(
   etapa: string,
   contacto: ContactoNota,
   opts: { tags: string[]; titulo: string; detalle?: Record<string, string>; eventId?: string; extra?: Record<string, unknown> },
-): Promise<void> {
-  return postToGhl(GHL_CONTACT_WEBHOOK, buildPayload(etapa, contacto, opts))
+  meta?: MetaEvent,
+): Promise<boolean> {
+  return postToGhl(GHL_CONTACT_WEBHOOK, buildPayload(etapa, contacto, opts), meta)
 }
 
 export function fbq(...args: unknown[]) {

@@ -30,8 +30,7 @@ import {
 } from '@/config/funnel'
 import { CONFIRMADA } from '@/content/copy'
 import { useContactStore } from '@/stores/contact'
-import { sendCapiEvent } from '@/utils/capi'
-import { fbq, generateEventId, trackStage } from '@/utils/ghl'
+import { generateEventId, trackStage } from '@/utils/ghl'
 import { confirmPayphone } from '@/utils/payphone'
 
 const PURCHASE_KEY = `${STORAGE_PREFIX}_purchase_at`
@@ -81,13 +80,6 @@ function firePurchase(transactionId: string, fallback: { email: string; phone: s
     currency: CURRENCY,
     ...(transactionId ? { order_id: transactionId } : {}),
   }
-  fbq('track', 'Purchase', custom, { eventID: eventId })
-  sendCapiEvent(
-    'Purchase',
-    eventId,
-    { email: contacto.email, phone: contacto.telefono, firstName: c.nombre, lastName: c.apellido },
-    custom,
-  )
   trackStage('pagado', contacto, {
     tags: ['step-4-pagado'],
     titulo: '💰 PAGADO',
@@ -98,7 +90,7 @@ function firePurchase(transactionId: string, fallback: { email: string; phone: s
     },
     eventId,
     extra: transactionId ? { payphone_transaction_id: transactionId } : {},
-  })
+  }, { event: 'Purchase', custom })
 }
 
 onMounted(async () => {
